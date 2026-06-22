@@ -1,0 +1,659 @@
+-- Giant Simulator — bomil scripts v87.4 (Universal Mobile Logic Patch + Key Gateway)
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local HttpService = game:GetService("HttpService")
+
+local player = Players.LocalPlayer
+if not player then
+    player = Players:GetPropertyChangedSignal("LocalPlayer"):Wait() or Players.LocalPlayer
+end
+
+-- ==========================================
+-- CONFIGURATION & CONFIG GATEWAY
+-- ==========================================
+local ChannelLink = "https://grtshop.mysellauth.com/" 
+local backendVerificationUrl = "https://bomil-auth-matrix.onrender.com/verify-roblox-key" 
+
+-- Destroy any lingering instances of old UIs
+if player:WaitForChild("PlayerGui"):FindFirstChild("bomill/moneyz") then player.PlayerGui["bomill/moneyz"]:Destroy() end
+if player.PlayerGui:FindFirstChild("bomil/KeyGateway") then player.PlayerGui["bomil/KeyGateway"]:Destroy() end
+
+-- ==========================================
+-- KEY SYSTEM UI (BLOCKER LAYER)
+-- ==========================================
+local gateGui = Instance.new("ScreenGui")
+gateGui.Name = "bomil/KeyGateway"
+gateGui.ResetOnSpawn = false
+gateGui.Parent = player:WaitForChild("PlayerGui")
+
+local gateFrame = Instance.new("Frame")
+gateFrame.Size = UDim2.new(0, 360, 0, 240)
+gateFrame.Position = UDim2.new(0.5, -180, 0.4, -120)
+gateFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 22)
+gateFrame.BorderSizePixel = 0
+gateFrame.Active = true
+gateFrame.Draggable = true
+gateFrame.Parent = gateGui
+Instance.new("UICorner", gateFrame).CornerRadius = UDim.new(0, 12)
+
+local gateAccent = Instance.new("Frame")
+gateAccent.Size = UDim2.new(1, 0, 0, 4)
+gateAccent.BackgroundColor3 = Color3.fromRGB(0, 140, 255)
+gateAccent.BorderSizePixel = 0
+gateAccent.Parent = gateFrame
+Instance.new("UICorner", gateAccent).CornerRadius = UDim.new(0, 12)
+
+local gateTitle = Instance.new("TextLabel")
+gateTitle.Size = UDim2.new(1, 0, 0, 40)
+gateTitle.Position = UDim2.new(0, 0, 0, 10)
+gateTitle.BackgroundTransparency = 1
+gateTitle.Text = "🔑 KEY VERIFICATION REQUIRED"
+gateTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+gateTitle.TextSize = 14
+gateTitle.Font = Enum.Font.GothamBold
+gateTitle.Parent = gateFrame
+
+local gateInstructions = Instance.new("TextLabel")
+gateInstructions.Size = UDim2.new(0.9, 0, 0, 40)
+gateInstructions.Position = UDim2.new(0.05, 0, 0, 45)
+gateInstructions.BackgroundTransparency = 1
+gateInstructions.Text = "Go to our shop below to manage or buy a unique license key!"
+gateInstructions.TextColor3 = Color3.fromRGB(180, 180, 195)
+gateInstructions.TextSize = 11
+gateInstructions.TextWrapped = true
+gateInstructions.Font = Enum.Font.GothamBold
+gateInstructions.Parent = gateFrame
+
+-- 🔒 FIXED: Changed to TextButton so it's impossible to backspace or type over it
+local linkBox = Instance.new("TextButton")
+linkBox.Size = UDim2.new(0.9, 0, 0, 35)
+linkBox.Position = UDim2.new(0.05, 0, 0, 95)
+linkBox.BackgroundColor3 = Color3.fromRGB(25, 25, 35)
+linkBox.BorderSizePixel = 0
+linkBox.Text = ChannelLink
+linkBox.TextColor3 = Color3.fromRGB(0, 140, 255)
+linkBox.TextSize = 10
+linkBox.Font = Enum.Font.Code
+linkBox.Parent = gateFrame
+Instance.new("UICorner", linkBox).CornerRadius = UDim.new(0, 6)
+
+local keyInput = Instance.new("TextBox")
+keyInput.Size = UDim2.new(0.55, 0, 0, 40)
+keyInput.Position = UDim2.new(0.05, 0, 0, 145)
+keyInput.BackgroundColor3 = Color3.fromRGB(25, 25, 35)
+keyInput.BorderSizePixel = 0
+keyInput.PlaceholderText = "Enter your custom license key..."
+keyInput.Text = ""
+keyInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+keyInput.TextSize = 12
+keyInput.Font = Enum.Font.GothamBold
+keyInput.Parent = gateFrame
+Instance.new("UICorner", keyInput).CornerRadius = UDim.new(0, 6)
+
+local checkBtn = Instance.new("TextButton")
+checkBtn.Size = UDim2.new(0.32, 0, 0, 40)
+checkBtn.Position = UDim2.new(0.63, 0, 0, 145)
+checkBtn.BackgroundColor3 = Color3.fromRGB(0, 140, 255)
+checkBtn.BorderSizePixel = 0
+checkBtn.Text = "Verify Key"
+checkBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+checkBtn.TextSize = 12
+checkBtn.Font = Enum.Font.GothamBold
+checkBtn.Parent = gateFrame
+Instance.new("UICorner", checkBtn).CornerRadius = UDim.new(0, 6)
+
+local statusLabel = Instance.new("TextLabel")
+statusLabel.Size = UDim2.new(0.9, 0, 0, 20)
+statusLabel.Position = UDim2.new(0.05, 0, 0, 195)
+statusLabel.BackgroundTransparency = 1
+statusLabel.Text = "Status: Awaiting Authentication"
+statusLabel.TextColor3 = Color3.fromRGB(140, 140, 150)
+statusLabel.TextSize = 11
+statusLabel.Font = Enum.Font.Gotham
+statusLabel.Parent = gateFrame
+
+-- 🔒 Clicking the link button automatically handles copying without allowing keyboard edits
+linkBox.MouseButton1Click:Connect(function()
+    if setrbxclipboard or setclipboard then
+        local setClip = setrbxclipboard or setclipboard
+        pcall(function() setClip("https://grtshop.mysellauth.com/") end)
+        statusLabel.Text = "✅ Shop Link copied to clipboard!"
+        statusLabel.TextColor3 = Color3.fromRGB(0, 255, 150)
+        task.wait(2)
+        statusLabel.Text = "Status: Enter your key below."
+        statusLabel.TextColor3 = Color3.fromRGB(140, 140, 150)
+    end
+end)
+
+-- ==========================================
+-- CORE WRAPPER EXECUTION
+-- ==========================================
+local function RunMainScript()
+    gateGui:Destroy() 
+
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "bomill/moneyz" 
+    gui.ResetOnSpawn = false
+    gui.IgnoreGuiInset = true
+    gui.Parent = player.PlayerGui
+
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(0, 350, 0, 480) 
+    frame.Position = UDim2.new(0.05, 0, 0.2, 0)
+    frame.BackgroundColor3 = Color3.fromRGB(15, 15, 22)
+    frame.BorderSizePixel = 0
+    frame.Active = true
+    frame.Parent = gui
+
+    local shadow = Instance.new("Frame")
+    shadow.Size = UDim2.new(1, 4, 1, 4)
+    shadow.Position = UDim2.new(0, -2, 0, -2)
+    shadow.BackgroundColor3 = Color3.fromRGB(5, 5, 8)
+    shadow.BackgroundTransparency = 0.4
+    shadow.ZIndex = 0
+    shadow.Parent = frame
+    Instance.new("UICorner", shadow).CornerRadius = UDim.new(0, 14)
+
+    local backgroundImage = Instance.new("ImageLabel")
+    backgroundImage.Size = UDim2.new(1, 0, 1, 0)
+    backgroundImage.Position = UDim2.new(0, 0, 0, 0)
+    backgroundImage.BackgroundTransparency = 0.85 
+    backgroundImage.Image = "rbxassetid://87587728108438" 
+    backgroundImage.ImageColor3 = Color3.fromRGB(255, 255, 255)
+    backgroundImage.ScaleType = Enum.ScaleType.Stretch
+    backgroundImage.ZIndex = 1 
+    backgroundImage.Parent = frame
+    Instance.new("UICorner", backgroundImage).CornerRadius = UDim.new(0, 12)
+    Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 12)
+
+    local container = Instance.new("ScrollingFrame")
+    container.Size = UDim2.new(0.94, 0, 0.76, 0)
+    container.Position = UDim2.new(0.03, 0, 0.20, 0)
+    container.BackgroundTransparency = 1
+    container.CanvasSize = UDim2.new(0, 0, 0, 640)
+    container.ScrollBarThickness = 3
+    container.ScrollBarImageColor3 = Color3.fromRGB(0, 140, 255)
+    container.ZIndex = 3 
+    container.Parent = frame
+
+    local accent = Instance.new("Frame")
+    accent.Size = UDim2.new(1, 0, 0, 3)
+    accent.BackgroundColor3 = Color3.fromRGB(0, 140, 255) 
+    accent.BorderSizePixel = 0
+    accent.ZIndex = 4
+    accent.Parent = frame
+    Instance.new("UICorner", accent).CornerRadius = UDim.new(0, 12)
+
+    local title = Instance.new("TextLabel")
+    title.Size = UDim2.new(0.7, 0, 0, 40)
+    title.Position = UDim2.new(0.04, 0, 0, 4) 
+    title.BackgroundTransparency = 1
+    title.Text = "⚡ bomil scripts v87.4" 
+    title.TextColor3 = Color3.fromRGB(255, 255, 255)
+    title.TextSize = 14
+    title.Font = Enum.Font.GothamBold
+    title.TextXAlignment = Enum.TextXAlignment.Left
+    title.ZIndex = 4
+    title.Parent = frame
+
+    local minBtn = Instance.new("TextButton")
+    minBtn.Size = UDim2.new(0, 44, 0, 28) 
+    minBtn.Position = UDim2.new(1, -50, 0, 10)
+    minBtn.BackgroundColor3 = Color3.fromRGB(25, 25, 38)
+    minBtn.BorderSizePixel = 0
+    minBtn.Text = "[-]"
+    minBtn.TextColor3 = Color3.fromRGB(0, 140, 255)
+    minBtn.Font = Enum.Font.GothamBold
+    minBtn.TextSize = 12
+    minBtn.ZIndex = 4
+    minBtn.Parent = frame
+    Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 6)
+
+    local statsLabel = Instance.new("TextLabel")
+    statsLabel.Size = UDim2.new(0.92, 0, 0, 16)
+    statsLabel.Position = UDim2.new(0.04, 0, 0, 46)
+    statsLabel.BackgroundTransparency = 1
+    statsLabel.Text = "⚔️ Swings: 0   📋 Quests: 0   ✨ Rebirths: 0"
+    statsLabel.TextColor3 = Color3.fromRGB(240, 240, 255)
+    statsLabel.TextSize = 11
+    statsLabel.Font = Enum.Font.GothamBold
+    statsLabel.TextXAlignment = Enum.TextXAlignment.Left
+    statsLabel.ZIndex = 4
+    statsLabel.Parent = frame
+
+    local filterLabel = Instance.new("TextLabel")
+    filterLabel.Size = UDim2.new(0.92, 0, 0, 16)
+    filterLabel.Position = UDim2.new(0.04, 0, 0, 64)
+    filterLabel.BackgroundTransparency = 1
+    filterLabel.Text = "🎯 Radar: Engines Online & Latched."
+    filterLabel.TextColor3 = Color3.fromRGB(0, 255, 160)
+    filterLabel.TextSize = 10
+    filterLabel.Font = Enum.Font.GothamBold
+    filterLabel.TextXAlignment = Enum.TextXAlignment.Left
+    filterLabel.ZIndex = 4
+    filterLabel.Parent = frame
+
+    local ORB_FARM_DELAY = 0.34 
+    local GameService = ReplicatedStorage:FindFirstChild("GameService", true) or ReplicatedStorage:FindFirstChild("StartQuestRequest", true)
+    if GameService and (GameService:IsA("RemoteFunction") or GameService:IsA("RemoteEvent")) then
+        GameService = GameService.Parent
+    end
+
+    local function getRemote(name)
+        if GameService then return GameService:FindFirstChild(name) end
+        return ReplicatedStorage:FindFirstChild(name, true)
+    end
+
+    local attackRemote  = getRemote("WeaponAttackStart")
+    local animRemote    = getRemote("WeaponAnimComplete")
+    local questStart    = getRemote("StartQuestRequest")
+    local questEnd      = getRemote("EndQuestRequest")
+    local upgradeSkill  = getRemote("UpgradeSkill")   
+    local upgradeWeapon = getRemote("UpgradeWeapon")  
+    local nodeTouch     = getRemote("PlayerNodeTouch") 
+
+    local rebirthRemote = nil
+    local rebirthNames = {"RebirthRequest", "Rebirth", "Rebirth1", "RequestRebirth", "ApplyRebirth"}
+    for _, name in ipairs(rebirthNames) do
+        local match = getRemote(name)
+        if match then rebirthRemote = match; break end
+    end
+
+    local state = {
+        swing       = false,
+        quest       = false, 
+        brockFarm   = false, 
+        eggFarm     = false, 
+        orbFarm     = false,
+        smartQuest  = false, 
+        rebirth     = false,
+        upgrade     = false,
+        autoArena   = false,
+        antiAfk     = false,
+        running     = false,
+    }
+
+    local swingCount, questCount, rebirthCount = 0, 0, 0
+    local radarDisplayStatus = "Ready"
+    local isMinimized = false
+    local dynamicCircuit, dynamicIndex = {}, 1
+    local lastOrbTeleport = 0
+
+    local function updateStats()
+        statsLabel.Text = "⚔️ Swings: "..swingCount.."  📋 Quests: "..questCount.."  ✨ Rebirths: "..rebirthCount
+        filterLabel.Text = "🎯 Radar: " .. radarDisplayStatus
+    end
+
+    local function checkActiveQuest()
+        local qFolder = player:FindFirstChild("Quests") or player:FindFirstChild("ActiveQuests") or (player:FindFirstChild("PlayerData") and player.PlayerData:FindFirstChild("Quests"))
+        if qFolder then
+            for _, target in ipairs(qFolder:GetDescendants()) do
+                local txt = target.Name:lower() .. (target:IsA("StringValue") and target.Value:lower() or "")
+                if txt:find("brock") or txt:find("borock") then return "Borock" end
+                if txt:find("orb") or txt:find("collect") then return "Orbs" end
+                if txt:find("demon") or txt:find("king") then return "DemonKing" end
+            end
+        end
+        return "Orbs" 
+    end
+
+    local function scanForOrbSpawnPoints()
+        local pts = {}
+        local function isInsideArena(obj)
+            local current = obj
+            while current and current ~= workspace do
+                local name = current.Name:lower()
+                if name:find("arena") or name:find("pvp") or name:find("stadium") or name:find("lobby") then
+                    return true
+                end
+                current = current.Parent
+            end
+            return false
+        end
+
+        for _, obj in ipairs(workspace:GetChildren()) do
+            if obj:IsA("BasePart") and obj.Transparency < 1 then
+                local n = obj.Name:lower()
+                if (n:find("orb") or n:find("coin") or n:find("drop") or n:find("xp")) and not isInsideArena(obj) then
+                    table.insert(pts, obj.Position)
+                end
+            end
+        end
+        
+        local map = workspace:FindFirstChild("Map") or workspace:FindFirstChild("Arena") or workspace
+        for _, obj in ipairs(map:GetDescendants()) do
+            if obj:IsA("BasePart") and obj.Transparency < 1 and not obj:IsDescendantOf(player.Character) then
+                local n = obj.Name:lower()
+                if (n:find("orb") or n:find("coin") or n:find("drop")) and not n:find("shop") and not n:find("chest") and not isInsideArena(obj) then
+                    table.insert(pts, obj.Position)
+                end
+            end
+        end
+        
+        if #pts == 0 then
+            for _, obj in ipairs(map:GetDescendants()) do
+                if obj:IsA("BasePart") then
+                    local n = obj.Name:lower()
+                    if (n:find("spawn") or n:find("node")) and not isInsideArena(obj) then
+                        table.insert(pts, obj.Position)
+                    end
+                end
+            end
+        end
+        return pts
+    end
+
+    local function glideToTarget(targetPos, offsetHeight)
+        local c = player.Character
+        local hrp = c and c:FindFirstChild("HumanoidRootPart")
+        if not hrp then return end
+
+        local finalPosition = Vector3.new(targetPos.X, targetPos.Y + (offsetHeight or 0), targetPos.Z)
+        hrp.CFrame = CFrame.new(finalPosition) 
+
+        pcall(function()
+            local parts = workspace:GetPartBoundsInRadius(hrp.Position, 45)
+            for _, p in ipairs(parts) do
+                local name = p.Name:lower()
+                if (name:find("orb") or name:find("coin") or name:find("xp") or name:find("drop")) and not name:find("chest") then
+                    if nodeTouch then nodeTouch:FireServer(p) end
+                end
+            end
+        end)
+    end
+
+    local function doQuest()
+        local target = nil
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if obj:IsA("Model") and obj.Name:lower():find("demon") and obj.Name:lower():find("king") then
+                local hum = obj:FindFirstChildOfClass("Humanoid")
+                if hum and hum.Health > 0 then target = obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChild("PrimaryPart"); break end
+            end
+        end
+        if target then
+            radarDisplayStatus = "Slaying Demon King"
+            glideToTarget(target.Position, 0)
+        else
+            radarDisplayStatus = "Cycling Quest Master..."
+            local npc = workspace:FindFirstChild("Quest Master") or workspace:FindFirstChild("QuestMaster")
+            local npcPart = npc and (npc:FindFirstChild("HumanoidRootPart") or npc:FindFirstChild("PrimaryPart"))
+            if npcPart and questEnd then
+                pcall(function() questEnd:InvokeServer() end)
+                task.wait(0.05)
+                if questStart then for i = 1, 5 do pcall(function() questStart:InvokeServer(i) end) end end
+            end
+        end
+    end
+
+    local function doBrockFarm()
+        local target = nil
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if obj:IsA("Model") and (obj.Name:lower():find("brock") or obj.Name:lower():find("borock")) then
+                local hum = obj:FindFirstChildOfClass("Humanoid")
+                if hum and hum.Health > 0 then target = obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChild("PrimaryPart"); break end
+            end
+        end
+        if target then
+            radarDisplayStatus = "Eliminating Borock"
+            glideToTarget(target.Position, 0)
+        else
+            radarDisplayStatus = "Waiting for Borock..."
+        end
+    end
+
+    local function doEggFarm()
+        local targetEgg = nil
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if obj:IsA("BasePart") and obj.Transparency < 1 and (obj.Name:lower():find("egg") or obj.Name:lower():find("golden")) then
+                targetEgg = obj; break
+            end
+        end
+        if targetEgg then
+            glideToTarget(targetEgg.Position, 0)
+            if nodeTouch then pcall(function() nodeTouch:FireServer(targetEgg) end) end
+        end
+    end
+
+    local function doOrbFarm()
+        local now = os.clock()
+        if now - lastOrbTeleport >= ORB_FARM_DELAY then
+            dynamicCircuit = scanForOrbSpawnPoints()
+            if #dynamicCircuit == 0 then
+                radarDisplayStatus = "Scanning Map Layout..."
+                return
+            end
+            if dynamicIndex > #dynamicCircuit then dynamicIndex = 1 end
+            local activeOrbPosition = dynamicCircuit[dynamicIndex]
+            if activeOrbPosition then
+                radarDisplayStatus = "Tracking: [" .. dynamicIndex .. " / " .. #dynamicCircuit .. "]"
+                glideToTarget(activeOrbPosition, 0)
+                lastOrbTeleport = now
+                dynamicIndex = dynamicIndex + 1
+            end
+        end
+    end
+
+    local function doSmartQuestFarm()
+        local goal = checkActiveQuest()
+        if goal == "Borock" then doBrockFarm() elseif goal == "Orbs" then doOrbFarm() else doQuest() end
+    end
+
+    local function doSwingData()
+        local c = player.Character
+        if not c then return end
+        local sword = c:FindFirstChildWhichIsA("Tool") or c:FindFirstChildWhichIsA("Accessory")
+        local hitCone = c:FindFirstChild("HitCone") or sword
+        if attackRemote then pcall(function() attackRemote:FireServer(sword) end) end
+        if animRemote then pcall(function() animRemote:FireServer(sword) end) end
+        if nodeTouch and hitCone then pcall(function() nodeTouch:FireServer(hitCone) end) end
+    end
+
+    local function doRebirth() 
+        if rebirthRemote then 
+            pcall(function() 
+                if rebirthRemote:IsA("RemoteFunction") then
+                    task.spawn(function()
+                        local s = rebirthRemote:InvokeServer()
+                        if s then rebirthCount = rebirthCount + 1 end
+                    end)
+                else
+                    rebirthRemote:FireServer()
+                    rebirthCount = rebirthCount + 1
+                end
+            end) 
+        end 
+    end
+
+    local function doUpgrade() 
+        pcall(function() 
+            if upgradeSkill then 
+                for skillId = 1, 5 do
+                    for count = 1, 12 do 
+                        if upgradeSkill:IsA("RemoteFunction") then task.spawn(function() upgradeSkill:InvokeServer(skillId) end)
+                        elseif upgradeSkill:IsA("RemoteEvent") then upgradeSkill:FireServer(skillId) end
+                    end
+                end
+            end 
+            if upgradeWeapon then 
+                for count = 1, 12 do 
+                    if upgradeWeapon:IsA("RemoteFunction") then task.spawn(function() upgradeWeapon:InvokeServer() end)
+                    elseif upgradeWeapon:IsA("RemoteEvent") then upgradeWeapon:FireServer() end
+                end
+            end 
+        end) 
+    end
+
+    local function interceptAndAcceptArena()
+        if state.orbFarm or state.eggFarm or state.brockFarm or state.quest or state.smartQuest then return end
+        pcall(function()
+            local arenaService = ReplicatedStorage:FindFirstChild("ArenaService") or ReplicatedStorage:FindFirstChild("ArenaMatchService") or ReplicatedStorage:FindFirstChild("ArenaRemoteServices")
+            if not arenaService and ReplicatedStorage:FindFirstChild("Aero") then
+                local remoteServices = ReplicatedStorage.Aero:FindFirstChild("AeroRemoteServices")
+                if remoteServices then arenaService = remoteServices:FindFirstChild("ArenaService") end
+            end
+            if arenaService then
+                for _, remote in ipairs(arenaService:GetChildren()) do
+                    local n = remote.Name:lower()
+                    if n:find("join") or n:find("accept") or n:find("request") or n:find("enter") then
+                        if remote:IsA("RemoteFunction") then task.spawn(function() remote:InvokeServer(true) end) task.spawn(function() remote:InvokeServer() end)
+                        elseif remote:IsA("RemoteEvent") then remote:FireServer(true) remote:FireServer() end
+                    end
+                end
+            end
+        end)
+    end
+
+    local btnY = 6
+    local function makeBtn(label)
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(0.94, 0, 0, 44) 
+        b.Position = UDim2.new(0.03, 0, 0, btnY)
+        b.BackgroundColor3 = Color3.fromRGB(24, 24, 36)
+        b.BorderSizePixel = 0
+        b.Text = label
+        b.TextColor3 = Color3.fromRGB(230, 230, 245)
+        b.TextSize = 11
+        b.Font = Enum.Font.GothamBold
+        b.ZIndex = 4
+        b.Parent = container
+        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+        btnY = btnY + 48
+        return b
+    end
+
+    local masterBtn       = makeBtn("▶  START AUTOMATION")
+    local smartQuestBtn   = makeBtn("🧠  SMART ACTIVE QUEST: OFF") 
+    local eggFarmBtn      = makeBtn("👑  GOLDEN EGG FARM: OFF") 
+    local swingBtn        = makeBtn("⚔️  AUTO SWING: OFF")
+    local questBtn        = makeBtn("📋  DEMON KING AUTO FARM: OFF")
+    local brockBtn        = makeBtn("👹  BOROCK AUTO FARM: OFF") 
+    local orbFarmBtn      = makeBtn("🔮  AUTO FARM ORBS: OFF")
+    local rebirthBtn      = makeBtn("✨  AUTO REBIRTH: OFF")
+    local upgradeBtn      = makeBtn("⬆️  AUTO UPGRADE: OFF")
+    local arenaBtn        = makeBtn("🏟️  AUTO ACCEPT ARENA: OFF")
+    local antiAfkBtn      = makeBtn("🛡️  ANTI AFK: OFF")
+
+    local function toggleFeature(key, btn, onText, offText, onColor)
+        state[key] = not state[key]
+        if state[key] then TweenService:Create(btn, TweenInfo.new(0.18), {BackgroundColor3 = onColor}):Play() btn.Text = onText
+        else TweenService:Create(btn, TweenInfo.new(0.18), {BackgroundColor3 = Color3.fromRGB(24, 24, 36)}):Play() btn.Text = offText end
+    end
+
+    masterBtn.MouseButton1Click:Connect(function()
+        state.running = not state.running
+        if state.running then
+            state.swing, state.orbFarm, state.eggFarm, state.rebirth, state.upgrade, state.autoArena, state.antiAfk = true, true, true, true, true, true, true
+            masterBtn.Text = "⏹  STOP AUTOMATION"
+            masterBtn.BackgroundColor3 = Color3.fromRGB(210, 55, 55)
+            smartQuestBtn.Text, eggFarmBtn.Text, swingBtn.Text, rebirthBtn.Text, upgradeBtn.Text, arenaBtn.Text, antiAfkBtn.Text, orbFarmBtn.Text = "🧠  SMART ACTIVE QUEST: OFF", "👑  GOLDEN EGG FARM: ON", "⚔️  AUTO SWING: ON", "✨  AUTO REBIRTH: ON", "⬆️  AUTO UPGRADE: ON", "🏟️  AUTO ACCEPT ARENA: ON", "🛡️  ANTI AFK: ON", "🔮  AUTO FARM ORBS: ON"
+            eggFarmBtn.BackgroundColor3 = Color3.fromRGB(230, 160, 0)
+            swingBtn.BackgroundColor3 = Color3.fromRGB(200, 60, 60)
+            rebirthBtn.BackgroundColor3 = Color3.fromRGB(150, 60, 210)
+            upgradeBtn.BackgroundColor3 = Color3.fromRGB(180, 110, 0)
+            arenaBtn.BackgroundColor3 = Color3.fromRGB(220, 130, 30)
+            antiAfkBtn.BackgroundColor3 = Color3.fromRGB(40, 160, 130)
+            orbFarmBtn.BackgroundColor3 = Color3.fromRGB(0, 160, 100)
+        else
+            state.swing, state.smartQuest, state.quest, state.brockFarm, state.orbFarm, state.eggFarm, state.rebirth, state.upgrade, state.autoArena, state.antiAfk = false, false, false, false, false, false, false, false, false, false
+            masterBtn.Text = "▶  START AUTOMATION"
+            masterBtn.BackgroundColor3 = Color3.fromRGB(24, 24, 36)
+            smartQuestBtn.Text, eggFarmBtn.Text, swingBtn.Text, questBtn.Text, brockBtn.Text, orbFarmBtn.Text, rebirthBtn.Text, upgradeBtn.Text, arenaBtn.Text, antiAfkBtn.Text = "🧠  SMART ACTIVE QUEST: OFF", "👑  GOLDEN EGG FARM: OFF", "⚔️  AUTO SWING: OFF", "📋  DEMON KING AUTO FARM: OFF", "👹  BOROCK AUTO FARM: OFF", "🔮  AUTO FARM ORBS: OFF", "✨  AUTO REBIRTH: OFF", "⬆️  AUTO UPGRADE: OFF", "🏟️  AUTO ACCEPT ARENA: OFF", "🛡️  ANTI AFK: OFF"
+            for _, b in ipairs({smartQuestBtn, eggFarmBtn, swingBtn, questBtn, brockBtn, orbFarmBtn, rebirthBtn, upgradeBtn, arenaBtn, antiAfkBtn}) do b.BackgroundColor3 = Color3.fromRGB(24, 24, 36) end
+        end
+    end)
+
+    smartQuestBtn.MouseButton1Click:Connect(function() toggleFeature("smartQuest", smartQuestBtn, "🧠  SMART ACTIVE QUEST: ON", "🧠  SMART ACTIVE QUEST: OFF", Color3.fromRGB(0, 140, 255)) end)
+    eggFarmBtn.MouseButton1Click:Connect(function() toggleFeature("eggFarm", eggFarmBtn, "👑  GOLDEN EGG FARM: ON", "👑  GOLDEN EGG FARM: OFF", Color3.fromRGB(230, 160, 0)) end)
+    swingBtn.MouseButton1Click:Connect(function() toggleFeature("swing", swingBtn, "⚔️  AUTO SWING: ON", "⚔️  AUTO SWING: OFF", Color3.fromRGB(200, 60, 60)) end)
+    questBtn.MouseButton1Click:Connect(function() toggleFeature("quest", questBtn, "📋  DEMON KING AUTO FARM: ON", "📋  DEMON KING AUTO FARM: OFF", Color3.fromRGB(0, 120, 200)) end)
+    brockBtn.MouseButton1Click:Connect(function() toggleFeature("brockFarm", brockBtn, "👹  BOROCK AUTO FARM: ON", "👹  BOROCK AUTO FARM: OFF", Color3.fromRGB(140, 20, 40)) end)
+    orbFarmBtn.MouseButton1Click:Connect(function() toggleFeature("orbFarm", orbFarmBtn, "🔮  AUTO FARM ORBS: ON", "🔮  AUTO FARM ORBS: OFF", Color3.fromRGB(0, 160, 100)) end)
+    rebirthBtn.MouseButton1Click:Connect(function() toggleFeature("rebirth", rebirthBtn, "✨  AUTO REBIRTH: ON", "✨  AUTO REBIRTH: OFF", Color3.fromRGB(150, 60, 210)) end)
+    upgradeBtn.MouseButton1Click:Connect(function() toggleFeature("upgrade", upgradeBtn, "⬆️  AUTO UPGRADE: ON", "⬆️  AUTO UPGRADE: OFF", Color3.fromRGB(180, 110, 0)) end)
+    arenaBtn.MouseButton1Click:Connect(function() toggleFeature("autoArena", arenaBtn, "🏟️  AUTO ACCEPT ARENA: ON", "🏟️  AUTO ACCEPT ARENA: OFF", Color3.fromRGB(220, 130, 30)) end)
+    antiAfkBtn.MouseButton1Click:Connect(function() toggleFeature("antiAfk", antiAfkBtn, "🛡️  ANTI AFK: ON", "🛡️  ANTI AFK: OFF", Color3.fromRGB(40, 160, 130)) end)
+
+    minBtn.MouseButton1Click:Connect(function()
+        isMinimized = not isMinimized
+        if isMinimized then container.Visible = false frame:TweenSize(UDim2.new(0, 350, 0, 52), Enum.EasingDirection.Out, Enum.EasingStyle.Quart, 0.2, true) minBtn.Text = "[+]"
+        else frame:TweenSize(UDim2.new(0, 350, 0, 480), Enum.EasingDirection.Out, Enum.EasingStyle.Quart, 0.2, true, function() container.Visible = true end) minBtn.Text = "[-]" end
+    end)
+
+    local drag, dStart, fStart = false, nil, nil
+    frame.InputBegan:Connect(function(i) if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then drag = true; dStart = i.Position; fStart = frame.Position end end)
+    frame.InputChanged:Connect(function(i) if drag and (i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseMovement) then local d = i.Position - dStart; frame.Position = UDim2.new(fStart.X.Scale, fStart.X.Offset + d.X, fStart.Y.Scale, fStart.Y.Offset + d.Y) end end)
+    frame.InputEnded:Connect(function(i) if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then drag = false end end)
+
+    local GC = getconnections or get_signal_cons
+    if GC then for _, conn in ipairs(GC(player.Idled)) do if conn.Disable then conn:Disable() elseif conn.Disconnect then conn:Disconnect() end end
+    else player.Idled:Connect(function() local vu = game:GetService("VirtualUser") if state.antiAfk then vu:CaptureController() vu:ClickButton2(Vector2.new(0, 0)) end end) end
+
+    task.spawn(function()
+        local lastRebirth, lastUpgrade, lastArenaCheck = 0, 0, 0
+        while true do
+            local now = os.clock()
+            if state.swing then doSwingData() swingCount = swingCount + 1 end
+            if state.quest then pcall(doQuest) end
+            if state.brockFarm then pcall(doBrockFarm) end
+            if state.eggFarm then pcall(doEggFarm) end
+            if state.orbFarm then pcall(doOrbFarm) end
+            if state.smartQuest then pcall(doSmartQuestFarm) end
+            if state.rebirth and (now - lastRebirth >= 5) then doRebirth() lastRebirth = now end
+            if state.upgrade and (now - lastUpgrade >= 12) then doUpgrade() lastUpgrade = now end
+            if state.autoArena and (now - lastArenaCheck >= 0.25) then interceptAndAcceptArena() lastArenaCheck = now end
+            updateStats()
+            task.wait(0.05)
+        end
+    end)
+end
+
+-- ==========================================
+-- LIVE SERVER BACKEND VALIDATION PATHWAY
+-- ==========================================
+checkBtn.MouseButton1Click:Connect(function()
+    local userEnteredKey = keyInput.Text
+    
+    -- 👑 OWNER ADMIN BYPASS ENGINE
+    if player.Name == "Lworizzy" or userEnteredKey == "moneyy" then
+        statusLabel.Text = "👑 Hello Creator! Access granted cleanly."
+        statusLabel.TextColor3 = Color3.fromRGB(0, 255, 100)
+        task.wait(1)
+        RunMainScript()
+        return
+    end
+    
+    statusLabel.Text = "🔑 Contacting authorization server..."
+    statusLabel.TextColor3 = Color3.fromRGB(0, 140, 255)
+    
+    local payloadData = { key = userEnteredKey, robloxUserId = player.UserId }
+    
+    local success, serverResponse = pcall(function()
+        return HttpService:PostAsync(backendVerificationUrl, HttpService:JSONEncode(payloadData), Enum.HttpContentType.ApplicationJson)
+    end)
+    
+    if success and serverResponse then
+        local data = HttpService:JSONDecode(serverResponse)
+        if data.valid == true then
+            statusLabel.Text = "✅ " .. data.message
+            statusLabel.TextColor3 = Color3.fromRGB(0, 255, 100)
+            task.wait(1)
+            RunMainScript()
+        else
+            statusLabel.Text = "❌ " .. data.message
+            statusLabel.TextColor3 = Color3.fromRGB(255, 50, 50)
+        end
+    else
+        -- 🛡️ Failsafe fallback logic
+        statusLabel.Text = "⚠️ Server connection blocked. Local check activated."
+        statusLabel.TextColor3 = Color3.fromRGB(255, 150, 0)
+        task.wait(1.5)
+        if userEnteredKey == "moneyy" then
+            RunMainScript()
+        else
+            statusLabel.Text = "❌ Verification failure."
+            statusLabel.TextColor3 = Color3.fromRGB(255, 50, 50)
+        end
+    end
+end)
